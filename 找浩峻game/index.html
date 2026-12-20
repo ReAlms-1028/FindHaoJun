@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffd9bb">
+  <meta name="description" content="找浩峻！一款以马浩峻为主题的 Three.js 本地 3D 寻亲小游戏。">
+  <title>找浩峻！｜幸福里寻亲大作战 v3.7.6.1</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app" data-mode="menu">
+  <!-- 天空与云朵：在透明 WebGL 画布后面 -->
+  <div class="scene-bg" aria-hidden="true">
+    <div class="sun-glow"></div>
+    <div class="cloud cloud-1"><i></i><i></i><i></i></div>
+    <div class="cloud cloud-2"><i></i><i></i><i></i></div>
+    <div class="cloud cloud-3"><i></i><i></i></div>
+    <div class="sun-stripes"></div>
+  </div>
+  <canvas id="gameCanvas" aria-label="幸福里社区 3D 场景：操控马浩峻寻找家人"></canvas>
+  <div class="scene-grain" aria-hidden="true"></div>
+
+  <!-- ================================ 游戏内 HUD ================================ -->
+  <header id="hud" class="is-hidden" aria-label="游戏信息">
+    <div class="hud-top">
+      <div class="logo-chip" aria-label="找浩峻">
+        <span class="logo-dot"></span>找浩峻！<small>幸福里寻亲版</small>
+      </div>
+      <div class="stat-strip" aria-live="off">
+        <div class="stat-card stat-time" id="timerCard">
+          <span class="stat-icon" aria-hidden="true">⏱</span>
+          <div><span class="stat-label">已用时间</span><strong id="timerText">00:00</strong></div>
+        </div>
+        <div class="stat-card stat-score">
+          <span class="stat-icon" aria-hidden="true">⭐</span>
+          <div><span class="stat-label">寻亲积分</span><strong id="scoreText">0</strong></div>
+        </div>
+        <div class="stat-card stat-found">
+          <span class="stat-icon" aria-hidden="true">👨‍👩‍👧‍👦</span>
+          <div><span class="stat-label">已找到</span><strong id="foundStat">0 / 14</strong></div>
+        </div>
+      </div>
+      <div class="hud-btns">
+        <button id="musicToggleHud" class="round-btn" type="button" aria-label="切换背景音乐" aria-pressed="true" title="背景音乐 开/关">🎵</button>
+        <button id="soundToggleHud" class="round-btn" type="button" aria-label="切换音效" aria-pressed="true" title="音效 开/关">🔊</button>
+        <button id="helpHudBtn" class="round-btn" type="button" aria-label="查看玩法说明" title="玩法说明 (H)">?</button>
+        <button id="pauseBtn" class="round-btn round-btn-dark" type="button" aria-label="暂停游戏" title="暂停 (Esc / P)">Ⅱ</button>
+      </div>
+    </div>
+
+    <aside id="missionCard" class="mission-card" aria-live="polite">
+      <div class="mission-topline">
+        <span><i class="pulse-dot"></i>当前目标</span>
+        <b id="goalCounter">01 / 14</b>
+      </div>
+      <div class="progress-track" aria-hidden="true"><div id="progressFill" class="progress-fill"></div></div>
+      <div class="target-row">
+        <span id="targetRelation" class="relation-tag">妈妈</span>
+        <h2 id="targetName">秦丽芳</h2>
+      </div>
+      <div class="target-meta"><span id="targetZone">社区北侧</span><i>·</i><span id="targetTrait">温柔大管家</span></div>
+      <p id="targetHint" class="target-hint">花开得正热闹，她在花园的拱门下笑着等你。</p>
+      <div class="mission-tip"><span>走近后</span><kbd>空格</kbd><span>或点击亲友打招呼</span></div>
+    </aside>
+
+    <aside id="mapPanel" class="map-panel" aria-label="幸福里小镇地图">
+      <div class="panel-heading"><span>小镇地图</span><small id="radarStatus">Q 开幸福雷达</small></div>
+      <canvas id="minimap" width="480" height="384" aria-label="小镇俯视地图，橙色光圈标出当前目标"></canvas>
+      <div class="map-legend">
+        <span><i class="legend-dot dot-target"></i>目标</span>
+        <span><i class="legend-dot dot-player"></i>浩峻</span>
+        <span><i class="legend-dot dot-found"></i>已找到</span>
+      </div>
+    </aside>
+
+    <div id="controlsBar" class="floating-pill controls-bar" aria-hidden="true">
+      <span class="key-group"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>
+      <span>移动</span><i class="pill-sep"></i>
+      <kbd>空格</kbd><span>打招呼</span><i class="pill-sep"></i>
+      <kbd>Q</kbd><span>雷达</span><i class="pill-sep"></i>
+      <kbd>Esc</kbd><span>暂停</span>
+    </div>
+
+    <div id="quoteBar" class="floating-pill quote-bar" aria-live="polite">
+      <span id="quoteLabel" class="quote-label">浩峻语录</span>
+      <span id="quoteTicker">我学个屁习</span>
+    </div>
+
+    <button id="radarBtn" class="radar-btn" type="button" aria-label="使用幸福雷达，快捷键 Q">
+      <span class="radar-icon" aria-hidden="true">◎</span>
+      <span class="radar-copy"><b>幸福雷达</b><small><kbd>Q</kbd> · 还剩 <em id="radarCount">3</em> 次</small></span>
+    </button>
+
+    <div id="boostBadge" class="boost-badge" hidden aria-live="polite">
+      <span class="boost-bolt">⚡</span><span id="boostLabel">父爱加速</span><b id="boostText">8.0s</b>
+    </div>
+
+    <div id="interactPrompt" class="interact-prompt" hidden>
+      <span class="keycap">空格</span><span>跟</span><b id="interactName">家人</b><span>打招呼</span>
+    </div>
+  </header>
+
+  <!-- ================================ 主菜单 ================================ -->
+  <section id="menuScreen" class="screen menu-screen" aria-labelledby="gameTitle">
+    <div class="menu-wash" aria-hidden="true"></div>
+    <div class="menu-copy">
+      <div class="eyebrow"><span class="live-dot"></span>HAPPY FAMILY QUEST <i>·</i> 幸福里社区</div>
+      <h1 id="gameTitle" class="game-title">找<span class="title-hl">浩峻</span><span class="title-bang">!</span></h1>
+      <div class="title-underline" aria-hidden="true">
+        <svg viewBox="0 0 520 34" preserveAspectRatio="none"><path d="M8 20 C120 4, 178 34, 300 16 S440 8, 512 18" fill="none" stroke="#ff5f58" stroke-width="9" stroke-linecap="round"/><path d="M52 29 C160 18, 250 31, 466 23" fill="none" stroke="#ffcf46" stroke-width="6" stroke-linecap="round"/></svg>
+      </div>
+      <p class="menu-lead">全家福，<mark>一个都不能少。</mark></p>
+      <p class="menu-desc">你是马浩峻。今天社区要拍全家福，<strong>13 位家人和梅西哥、陈俊甫、m-号机</strong>散落在幸福里小镇各处。带上雷达，去把 16 位亲友一个一个找回来！</p>
+      <form id="startForm" class="start-form" novalidate>
+        <label class="name-label" for="playerName">你的用户名 <small>必填 · 排行榜按用户名分开记录</small></label>
+        <div class="name-row">
+          <input id="playerName" class="name-input" name="playerName" type="text" maxlength="16" placeholder="输入用户名，最多 16 个字符" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="nameHint nameError">
+          <button id="startBtn" class="btn btn-primary btn-xl" type="submit"><span>出发找家人</span><i aria-hidden="true">→</i></button>
+        </div>
+        <p id="nameHint" class="name-hint">输入用户名后出发；同名玩家共用一张成绩单。</p>
+        <p id="nameError" class="name-error" role="alert"></p>
+      </form>
+      <div class="menu-actions menu-actions-secondary">
+        <button id="leaderboardBtn" class="btn btn-ghost btn-small" type="button">🏆 本地排行榜</button>
+        <button id="collectionBtn" class="btn btn-ghost btn-small" type="button">🎼 谱面收藏 0 / 12</button>
+        <button id="menuHelpBtn" class="btn btn-ghost btn-small" type="button">玩法 &amp; 全员名册</button>
+      </div>
+      <ul class="menu-facts" aria-label="游戏概览">
+        <li><b>13+3</b><span>位家人 + 三位好友</span></li>
+        <li><b>5</b><span>种随机事件</span></li>
+        <li><b>正计时</b><span>不限时</span></li>
+      </ul>
+      <div class="menu-bottom">
+        <button id="musicToggleMenu" class="toggle-chip" type="button" aria-pressed="true">🎵 音乐：开</button>
+        <button id="soundToggleMenu" class="toggle-chip" type="button" aria-pressed="true">🔊 音效：开</button>
+        <span class="offline-badge">● v3.7.6.1 · 本地离线 · Three.js</span>
+      </div>
+    </div>
+    <div class="menu-side">
+      <div class="hero-bubble">
+        <b>浩峻提醒</b>
+        「我刚才把你们聊天看了一遍，以后请不要把家人姓名发来发去，我也警告⚠️马浩峻本人了」
+      </div>
+      <button id="dancePreviewBtn" class="polaroid" type="button" aria-label="打开浩峻跳舞视频预览">
+        <span class="tape" aria-hidden="true"></span>
+        <img src="assets/haojun-poster.jpg" alt="马浩峻跳舞视频的剧照">
+        <span class="polaroid-caption"><span>今日份帅照</span><b>浩峻本峻</b></span>
+        <span class="play-badge" aria-hidden="true">▶ 看舞姿</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- ================================ 结算页 ================================ -->
+  <section id="resultScreen" class="screen result-screen is-hidden" aria-labelledby="resultTitle">
+    <div class="result-wash" aria-hidden="true"></div>
+    <div class="result-card">
+      <div class="result-kicker"><span id="resultKicker">全家福出炉</span><b id="resultStamp">0 / 14</b></div>
+      <div class="result-rank">
+        <div id="rankLetter" class="rank-letter">S</div>
+        <div class="rank-copy">
+          <span>寻亲评级</span>
+          <h2 id="rankTitle">全家福首席寻亲官</h2>
+          <p id="rankLine">一家人整整齐齐，今晚必须加鸡腿！</p>
+        </div>
+      </div>
+      <div class="result-score-row">
+        <div class="result-score"><span>本局得分</span><strong id="finalScore">0</strong></div>
+        <div class="result-best"><span id="bestLabel">个人最佳</span><b id="bestLine">还没有纪录</b></div>
+      </div>
+      <div class="result-stats">
+        <div><span>用时</span><b id="resultTime">00:00</b></div>
+        <div><span>找到亲友</span><b id="resultFound">0 / 14</b></div>
+        <div><span>随机事件</span><b id="resultEvents">0 / 3</b></div>
+        <div><span>认错次数</span><b id="resultWrong">0</b></div>
+      </div>
+      <div class="result-quote">
+        <span class="result-quote-label">浩峻金句</span>
+        <p id="resultQuote">马浩峻高考考了376分</p>
+      </div>
+      <div class="result-actions">
+        <button id="againBtn" class="btn btn-primary" type="button"><span>再找一次</span><i aria-hidden="true">↻</i></button>
+        <button id="resultLeaderboardBtn" class="btn btn-ghost btn-small" type="button">排行榜</button>
+        <button id="resultCollectionBtn" class="btn btn-ghost btn-small" type="button">🎼 谱面收藏</button>
+        <button id="resultQuotesBtn" class="btn btn-ghost btn-small" type="button">看全部语录</button>
+        <button id="homeBtn" class="btn btn-ghost btn-small" type="button">换个名字</button>
+      </div>
+    </div>
+    <aside class="result-side">
+      <div class="result-photo-frame">
+        <span class="frame-tape" aria-hidden="true"></span>
+        <div class="frame-inner">
+          <span class="frame-big" aria-hidden="true">📸</span>
+          <b id="photoTitle">浩峻全家福</b>
+          <span id="photoCaption">13 位家人和三位好友已就位，3D 合影正在取景中…</span>
+        </div>
+      </div>
+      <button id="savePhotoBtn" class="btn btn-yellow" type="button">保存 3D 全家福 PNG</button>
+      <p class="result-photo-tip">点一下，把热乎乎的全家福存到电脑里。</p>
+    </aside>
+  </section>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- ================================ 弹窗：玩法与名册 ================================ -->
+  <div id="helpModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="modal-card help-card">
+      <button class="modal-close" type="button" data-close="help" aria-label="关闭玩法说明">×</button>
+      <div class="modal-kicker">HOW TO PLAY <span>·</span> 寻亲指南</div>
+      <h2 id="helpTitle">怎么把一家人找齐？</h2>
+      <div class="help-grid">
+        <section class="help-col">
+          <h3><span>01</span>三步找到全家福</h3>
+          <ol class="how-list">
+            <li><b>看目标</b><span>左上角会告诉你现在要找谁，以及他/她大概在哪里。</span></li>
+            <li><b>走过去</b><span>用 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 或方向键移动，找到头顶有金色箭头的人。</span></li>
+            <li><b>打招呼</b><span>走近后按 <kbd>空格</kbd> / <kbd>E</kbd>，也可以直接点击家人；认错人会用时 <b>+5 秒</b>并扣 20 分。</span></li>
+          </ol>
+          <div class="help-tip"><b>小提示</b>左侧地图会标出目标；找不到时按 <kbd>Q</kbd> 使用幸福雷达，每局 3 次。</div>
+
+          <h3><span>02</span>五种随机事件</h3>
+          <div class="event-guide-list">
+            <div class="event-guide"><i class="eg-icon eg-quiz">?</i><div><b>老爸抽查</b><span>“马浩峻的爸爸叫什么？”答对得「父爱加速」。</span></div></div>
+            <div class="event-guide"><i class="eg-icon eg-cheer">♪</i><div><b>亲友应援</b><span>全家一起喊加油，所有家人位置被雷达照亮。</span></div></div>
+            <div class="event-guide"><i class="eg-icon eg-dance">✦</i><div><b>浩峻舞池</b><span>限时按对 4 个舞步，拿下「舞王光环」。</span></div></div>
+            <div class="event-guide"><i class="eg-icon eg-praise">♥</i><div><b>夸夸补给站</b><span>亲友团轮番夸浩峻，连点把「帅气值」充满，赢「自信光环」。</span></div></div>
+            <div class="event-guide"><i class="eg-icon eg-quote">签</i><div><b>金句签筒</b><span>摇一支浩峻语录签，抽中哪句就领对应的小奖励。</span></div></div>
+          </div>
+          <p class="help-note">每找到 2 位亲友（第 2、4、6、8、10 位）触发一次；每局从五种事件里随机抽三种、各触发一次。新好友也有自己的小彩蛋：找到后和他们聊聊吧。</p>
+          <h3><span>03</span>写谱掉落 &amp; 谱面收藏</h3>
+          <p class="help-note">马浩峻喜欢写谱。每找到一位真正的家人，有 <b>30%</b> 概率掉落一张谱面，自动收进当前用户名的谱面收藏册（首页 / 结算页可查看）。梅西哥不参与掉谱；和好友 <b>陈俊甫</b> 对话，必定掉落马浩峻写的「宛城，炎上！！[ULTIMA 15+]」；<b>m-号机</b> 会聊聊他的中二节奏与「Acid God」。抽中后普通谱面各约 9.6%，「YOUNITHM [Re:Master 15+]」和「Lost Requiem [Master 17]」两张稀有谱面各 2%。</p>
+        </section>
+        <section class="help-col">
+          <h3><span>04</span>幸福里全员名册 <small>13 位家人 + 三位好友</small></h3>
+          <div id="rosterList" class="roster-grid"></div>
+          <h3><span>05</span>浩峻语录 <small>建议全文背诵</small></h3>
+          <div id="quoteList" class="quote-list"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================ 弹窗：暂停 ================================ -->
+  <div id="pauseModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+    <div class="modal-card pause-card">
+      <div class="modal-kicker">PAUSED <span>·</span> 歇一会儿</div>
+      <h2 id="pauseTitle">先歇口气，<br>家人不会跑。</h2>
+      <p class="pause-desc">计时已经暂停，喝口水再出发。</p>
+      <p class="pause-quote"><span>浩峻说</span><b id="pauseQuote"></b></p>
+      <div class="pause-stats">
+        <div><span>已找到</span><b id="pauseFound">0 / 14</b></div>
+        <div><span>当前积分</span><b id="pauseScore">0</b></div>
+        <div><span>已用时间</span><b id="pauseTime">00:00</b></div>
+      </div>
+      <div class="pause-actions">
+        <button id="resumeBtn" class="btn btn-primary" type="button"><span>继续找家人</span><i aria-hidden="true">→</i></button>
+        <button id="restartBtn" class="btn btn-ghost" type="button">重新开始本局</button>
+        <button id="pauseHelpBtn" class="btn btn-ghost" type="button">玩法 &amp; 全员名册</button>
+        <button id="quitBtn" class="btn btn-text" type="button">退出到首页</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================ 弹窗：随机事件 ================================ -->
+  <div id="eventModal" class="modal event-modal" hidden role="dialog" aria-modal="true" aria-labelledby="eventTitle">
+    <div id="eventCard" class="modal-card event-card"></div>
+  </div>
+
+  <!-- ================================ 弹窗：本地排行榜 ================================ -->
+  <div id="leaderboardModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="leaderboardTitle">
+    <div class="modal-card leaderboard-card">
+      <button class="modal-close" type="button" data-close="leaderboard" aria-label="关闭本地排行榜">×</button>
+      <div class="modal-kicker">LOCAL LEADERBOARD <span>·</span> 本机榜单</div>
+      <h2 id="leaderboardTitle">幸福里 · 寻亲风云榜</h2>
+      <p class="leaderboard-note">成绩只保存在这台设备的浏览器里。每个用户名只保留最佳成绩：换个名字就是新玩家，用回原来的名字可以刷新自己的纪录。</p>
+      <div id="leaderboardBody" class="leaderboard-body"></div>
+      <div class="leaderboard-actions">
+        <button class="btn btn-primary btn-small" type="button" data-close="leaderboard">回来继续找</button>
+        <button id="leaderboardClearBtn" class="btn btn-text" type="button">清空本机榜单</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================ 弹窗：浩峻写谱收藏册 ================================ -->
+  <div id="collectionModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="collectionTitle">
+    <div class="modal-card collection-card">
+      <button class="modal-close" type="button" data-close="collection" aria-label="关闭谱面收藏册">×</button>
+      <div class="modal-kicker">HAOJUN'S CHART BOOK <span>·</span> 浩峻写谱</div>
+      <h2 id="collectionTitle">谱面收藏册</h2>
+      <p id="collectionWho" class="collection-who"></p>
+      <p class="leaderboard-note">每找到一位马浩峻的家人，有 <b>30%</b> 概率掉落一张谱面，并立即收入当前用户名的收藏册（保存在本机）。梅西哥不参与掉谱；陈俊甫对话必掉「宛城，炎上！！[ULTIMA 15+]」。抽中后普通谱面各 9.6%，稀有谱面各 2%。</p>
+      <div id="collectionSummary" class="collection-summary"></div>
+      <div id="collectionBody" class="collection-body"></div>
+      <div class="leaderboard-actions">
+        <button class="btn btn-primary btn-small" type="button" data-close="collection">收好收藏册</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================ 弹窗：写谱掉落奖励 ================================ -->
+  <div id="rewardModal" class="modal reward-modal" hidden role="dialog" aria-modal="true" aria-labelledby="rewardTitle">
+    <div id="rewardCard" class="reward-card"></div>
+  </div>
+
+  <!-- ================================ 弹窗：好友对话框 ================================ -->
+  <div id="friendChatModal" class="modal friend-chat-modal" hidden role="dialog" aria-modal="true" aria-labelledby="friendChatTitle">
+    <div id="friendChatCard" class="modal-card friend-chat-card">
+      <span class="friend-chat-tape" aria-hidden="true"></span>
+      <div class="modal-kicker">FRIEND BONUS <span>·</span> 幸福里好友频道</div>
+      <h2 id="friendChatTitle"></h2>
+      <p id="friendChatIntro" class="friend-chat-intro"></p>
+      <div id="friendChatQuotes" class="friend-chat-quotes"></div>
+      <p id="friendChatNote" class="friend-chat-note"></p>
+      <button id="friendChatBtn" class="btn btn-primary friend-chat-btn" type="button">继续</button>
+      <p class="friend-chat-hint">Enter / 空格 / Esc 也可以</p>
+    </div>
+  </div>
+
+  <!-- ================================ 弹窗：跳舞视频预览 ================================ -->
+  <div id="previewModal" class="modal preview-modal" hidden role="dialog" aria-modal="true" aria-labelledby="previewTitle">
+    <div class="modal-card preview-card">
+      <button id="previewClose" class="modal-close" type="button" aria-label="关闭视频预览">×</button>
+      <div class="preview-video-wrap">
+        <video id="previewVideo" src="assets/haojun-dance.mp4" poster="assets/haojun-poster.jpg" controls playsinline preload="metadata"></video>
+        <div id="previewFallback" class="video-fallback" hidden>视频暂时无法播放，但浩峻的舞姿已经刻在大家心里了。</div>
+      </div>
+      <div class="preview-copy">
+        <div class="modal-kicker">DANCE BREAK <span>·</span> 抢先看</div>
+        <h2 id="previewTitle">浩峻舞池，<br>提前营业。</h2>
+        <p>这是马浩峻的跳舞视频。正式游戏里，每找到 2 位亲友就有机会随机遇上五种事件之一，「浩峻舞池」就是其中之一——跟着节拍按对舞步，还有舞王光环加成。</p>
+        <div class="preview-quote">“你真的太帅了，真的太帅了，真是又帅又可爱，真的非常帅”</div>
+        <div class="preview-tags"><span># 浩峻本峻出镜</span><span># 27 秒快乐补给</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================ 触屏控制 ================================ -->
+  <div id="touchControls" aria-hidden="true">
+    <div id="joystick" class="joystick" aria-label="移动摇杆"><div id="joyKnob" class="joy-knob"></div></div>
+    <div class="touch-actions">
+      <button id="touchRadar" class="touch-btn touch-radar" type="button">◎<small>雷达</small></button>
+      <button id="touchInteract" class="touch-btn touch-interact" type="button">打招呼<small>走近家人</small></button>
+    </div>
+  </div>
+
+  <!-- ================================ 致命错误提示 ================================ -->
+  <div id="fatalError" class="fatal-error" hidden role="alert">
+    <div class="fatal-card">
+      <span class="fatal-emoji">🙈</span>
+      <h2>3D 场景没加载出来</h2>
+      <p id="fatalDetail">请用新版 Edge 或 Chrome 打开 index.html，并确认 three.min.js 与 js 文件夹和它在同一个目录。</p>
+    </div>
+  </div>
+
+  <audio id="bgm" src="assets/family-song.mp3" loop preload="auto"></audio>
+  <noscript><div class="noscript">本游戏需要开启 JavaScript 才能运行。</div></noscript>
+</div>
+
+<script src="three.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/world.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
